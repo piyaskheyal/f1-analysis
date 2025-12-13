@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>F1 Analysis Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Controls -->
+        <aside class="sidebar">
+            <div class="brand">
+                <h1>F1 DATA <span class="highlight">LAB</span></h1>
+            </div>
+            
+            <div class="control-group">
+                <label>Year</label>
+                <select id="yearSelect"></select>
+            </div>
+            
+            <div class="control-group">
+                <label>Event</label>
+                <select id="eventSelect" disabled></select>
+            </div>
+            
+            <div class="control-group">
+                <label>Session</label>
+                <select id="sessionSelect" disabled></select>
+            </div>
+
+            <button id="loadSessionBtn" class="primary-btn" disabled>Load Session</button>
+            
+            <div id="driverSelection" class="driver-list hidden">
+                <h3>Drivers</h3>
+                <div id="driverCheckboxes" class="checkbox-grid"></div>
+                <button id="updateAnalysisBtn" class="secondary-btn">Update Charts</button>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="dashboard">
+            <header>
+                <h2 id="sessionTitle">Select a session to begin analysis</h2>
+                <div class="status-indicator" id="loadingIndicator" style="opacity: 0;">Processing Data...</div>
+            </header>
+
+            <div class="grid-container hidden" id="chartsGrid">
+                
+                <!-- Row 1: Lap Times & Distribution -->
+                <div class="card full-width">
+                     <div class="card-header">
+                        <h3>Lap Timings</h3>
+                     </div>
+                     <div id="lapTimeScatter" class="chart-container"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Lap Time Distribution</h3>
+                    </div>
+                    <div id="lapTimeDist" class="chart-container"></div>
+                </div>
+
+                 <div class="card">
+                    <div class="card-header">
+                        <h3>Position Changes</h3>
+                    </div>
+                    <div id="positionChart" class="chart-container"></div>
+                </div>
+
+                <!-- Row 2: Telemetry -->
+                 <div class="card full-width">
+                    <div class="card-header">
+                        <h3>Telemetry Analysis (Speed)</h3>
+                    </div>
+                    <div id="telemetrySpeed" class="chart-container"></div>
+                </div>
+
+                <!-- Row 3: Strategy -->
+                 <div class="card full-width">
+                    <div class="card-header">
+                        <h3>Tyre Strategy</h3>
+                    </div>
+                    <div id="strategyChart" class="chart-container"></div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

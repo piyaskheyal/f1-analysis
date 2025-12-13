@@ -1,8 +1,17 @@
 import fastf1
+import fastf1.plotting
 import pandas as pd
 import numpy as np
 import os
 from typing import List, Dict, Any, Optional
+import matplotlib.pyplot as plt
+import seaborn as sns
+import io
+import base64
+
+# Enable Matplotlib patches for plotting timedelta values and load
+# FastF1's dark color scheme
+fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
 # Setup cache
 CACHE_DIR = os.path.join(os.getcwd(), 'cache')
@@ -177,6 +186,122 @@ class FastF1Service:
                      "Laps": int(len(group))
                  })
          return stints
+
+    def get_qualifying_results(self):
+        if not self.current_session:
+            raise ValueError("Session not loaded")
+        
+        # Ensure we have results
+        try:
+            results = self.current_session.results
+        except Exception:
+            # Fallback if results are not available immediately
+            return []
+
+        data = []
+        # sort by position just in case
+        results = results.sort_values(by="Position")
+
+        for _, row in results.iterrows():
+            # Q1, Q2, Q3 times are usually columns 'Q1', 'Q2', 'Q3'
+            # They are Timedelta objects, need formatting
+            def fmt_time(t):
+                if pd.isnull(t): return ""
+                # fastf1 might have them as NaT
+                return str(t).split()[2][:-3] if "days" in str(t) else str(t)
+
+            # Safer access
+            q1 = row.get("Q1", pd.NaT)
+            q2 = row.get("Q2", pd.NaT)
+            q3 = row.get("Q3", pd.NaT)
+
+            data.append({
+                "Position": row["Position"],
+                "Driver": row["Abbreviation"],
+                "Team": row["TeamName"],
+                "Q1": fmt_time(q1) if not pd.isnull(q1) else "",
+                "Q2": fmt_time(q2) if not pd.isnull(q2) else "",
+                "Q3": fmt_time(q3) if not pd.isnull(q3) else ""
+            })
+        return data
+
+    def get_laptimes_distribution(self):
+        if not self.current_session:
+             raise ValueError("Session not loaded")
+
+        # Based on user provided sample code
+        
+        # 1. Get point finishers (top 10)
+        # Check if we have results, otherwise just pick top 10 from driver list? 
+        # Safest is to use drivers list but maybe sort by something?
+        # Let's try to get top 10 from results if possible, else just first 10
+        try:
+            drivers = self.current_session.drivers[:10]
+            # Try to sort by finish position if available
+            if hasattr(self.current_session, 'results') and not self.current_session.results.empty:
+                sorted_results = self.current_session.results.sort_values(by="Position")
+                drivers = sorted_results["DriverNumber"].iloc[:10].tolist()
+        except:
+            drivers = self.current_session.drivers[:10]
+
+        # 2. Get laps
+        driver_laps = self.current_session.laps.pick_drivers(drivers).pick_quicklaps()
+        driver_laps = driver_laps.reset_index()
+        
+        # 3. Finishing order for plot
+        finishing_order = [self.current_session.get_driver(i)["Abbreviation"] for i in drivers]
+
+        # 4. Prepare data for seaborn
+        # Seaborn doesn't have proper timedelta support, so convert to float (seconds)
+        driver_laps["LapTime(s)"] = driver_laps["LapTime"].dt.total_seconds()
+
+        # 5. Create Plot
+        fig, ax = plt.subplots(figsize=(10, 5))
+        
+        # Setup seaborn style within the plot context to avoid global side effects if possible
+        # but we already set setup_mpl globally.
+
+        sns.violinplot(data=driver_laps,
+               x="Driver",
+               y="LapTime(s)",
+               hue="Driver",
+               inner=None,
+               density_norm="area",
+               order=finishing_order,
+               palette=fastf1.plotting.get_driver_color_mapping(session=self.current_session),
+               ax=ax
+               )
+
+        sns.swarmplot(data=driver_laps,
+              x="Driver",
+              y="LapTime(s)",
+              order=finishing_order,
+              hue="Compound",
+              palette=fastf1.plotting.get_compound_mapping(session=self.current_session),
+              hue_order=["SOFT", "MEDIUM", "HARD"],
+              linewidth=0,
+              size=4,
+              ax=ax
+              )
+
+        ax.set_xlabel("Driver")
+        ax.set_ylabel("Lap Time (s)")
+        # Make title dynamic
+        event_name = self.current_session.event.EventName if hasattr(self.current_session.event, 'EventName') else "Session"
+        plt.suptitle(f"{self.year} {event_name} Lap Time Distributions")
+        sns.despine(left=True, bottom=True)
+        
+        plt.tight_layout()
+        
+        # 6. Save to buffer
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png')
+        buf.seek(0)
+        plt.close(fig)
+        
+        # 7. Encode
+        img_str = base64.b64encode(buf.read()).decode('utf-8')
+        return img_str
 
 # Singleton instance
 service = FastF1Service()

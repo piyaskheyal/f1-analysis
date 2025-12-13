@@ -84,3 +84,21 @@ def get_strategy():
         return {"stints": service.get_strategy_data()}
     except ValueError:
         raise HTTPException(status_code=400, detail="Session not loaded")
+
+@router.get("/analysis/qualifying_results")
+def get_qualifying_results():
+    try:
+        return {"results": service.get_qualifying_results()}
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Session not loaded")
+
+@router.get("/analysis/laptimes_distribution")
+def get_laptimes_distribution():
+    try:
+        # Returns base64 string
+        return {"image": service.get_laptimes_distribution()}
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Session not loaded")
+    except Exception as e:
+        print(e)
+        raise HTTPException(status_code=500, detail=str(e))

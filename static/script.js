@@ -16,7 +16,12 @@ const els = {
     updateBtn: document.getElementById('updateAnalysisBtn'),
     chartsGrid: document.getElementById('chartsGrid'),
     title: document.getElementById('sessionTitle'),
-    loader: document.getElementById('loadingIndicator')
+    loader: document.getElementById('loadingIndicator'),
+    qualifyingCard: document.getElementById('qualifyingResultsCard'),
+    qualifyingTable: document.getElementById('qualifyingResultsTable'),
+    lapDistCard: document.getElementById('lapDistributionCard'),
+    lapDistImage: document.getElementById('lapTimeDistImage'),
+    positionChartCard: document.getElementById('positionChangesCard'),
 };
 
 // Initialization
@@ -101,13 +106,43 @@ els.updateBtn.addEventListener('click', async () => {
     showLoading(true);
     try {
         els.chartsGrid.classList.remove('hidden');
-        await Promise.all([
+        const sessionType = els.sessionSelect.value;
+        // More robust check: Position changes relevant for Race and Sprint
+        const isRace = sessionType.includes('Race') || sessionType.includes('Sprint');
+        const isQuali = sessionType.includes('Qualifying') && !sessionType.includes('Sprint'); // Sprint Qualifying?
+
+        // Force hide first to be sure
+        els.positionChartCard.classList.add('hidden');
+        els.lapDistCard.classList.add('hidden');
+        els.qualifyingCard.classList.add('hidden');
+
+        // Visibility Logic
+        if (isRace) {
+            els.positionChartCard.classList.remove('hidden');
+            els.lapDistCard.classList.remove('hidden');
+        } else if (isQuali) {
+            els.qualifyingCard.classList.remove('hidden');
+        }
+
+        // Else: Practice, remains hidden
+
+        const promises = [
             updateLapTimeScatter(),
             updateLapTimeDist(),
-            updatePositionChart(),
             updateTelemetry(),
             updateStrategy()
-        ]);
+        ];
+
+        if (isRace) {
+            promises.push(updatePositionChart());
+            promises.push(updateLapTimeDistributionImage());
+        }
+
+        if (isQuali) {
+            promises.push(updateQualifyingResults());
+        }
+
+        await Promise.all(promises);
         // Trigger resize
         window.dispatchEvent(new Event('resize'));
     } catch (e) {
@@ -343,6 +378,52 @@ async function updateStrategy() {
         yaxis: { title: 'Driver', ...LAYOUT_BASE.yaxis },
         xaxis: { title: 'Lap', ...LAYOUT_BASE.xaxis }
     });
+}
+
+async function updateQualifyingResults() {
+    const res = await fetch(`${API_BASE}/analysis/qualifying_results`);
+    const data = await res.json();
+
+    // Build Table
+    let html = `
+    <table class="styled-table">
+        <thead>
+            <tr>
+                <th>Pos</th>
+                <th>Driver</th>
+                <th>Team</th>
+                <th>Q1</th>
+                <th>Q2</th>
+                <th>Q3</th>
+            </tr>
+        </thead>
+        <tbody>
+    `;
+
+    data.results.forEach(row => {
+        html += `
+            <tr>
+                <td>${row.Position}</td>
+                <td>${row.Driver}</td>
+                <td>${row.Team}</td>
+                <td>${row.Q1}</td>
+                <td>${row.Q2}</td>
+                <td>${row.Q3}</td>
+            </tr>
+        `;
+    });
+
+    html += `</tbody></table>`;
+    els.qualifyingTable.innerHTML = html;
+}
+
+async function updateLapTimeDistributionImage() {
+    const res = await fetch(`${API_BASE}/analysis/laptimes_distribution`);
+    const data = await res.json();
+
+    if (data.image) {
+        els.lapDistImage.innerHTML = `<img src="data:image/png;base64,${data.image}" style="max-width: 100%; border-radius: 8px;" />`;
+    }
 }
 
 init();

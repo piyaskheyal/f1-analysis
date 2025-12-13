@@ -22,6 +22,7 @@ const els = {
     lapDistCard: document.getElementById('lapDistributionCard'),
     lapDistImage: document.getElementById('lapTimeDistImage'),
     positionChartCard: document.getElementById('positionChangesCard'),
+    trackMapImage: document.getElementById('trackMapImage'),
 };
 
 // Initialization
@@ -130,7 +131,8 @@ els.updateBtn.addEventListener('click', async () => {
             updateLapTimeScatter(),
             updateLapTimeDist(),
             updateTelemetry(),
-            updateStrategy()
+            updateStrategy(),
+            updateTrackMap(), // Always try to update track map if possible
         ];
 
         if (isRace) {
@@ -423,6 +425,93 @@ async function updateLapTimeDistributionImage() {
 
     if (data.image) {
         els.lapDistImage.innerHTML = `<img src="data:image/png;base64,${data.image}" style="max-width: 100%; border-radius: 8px;" />`;
+    }
+}
+
+async function updateTrackMap() {
+    try {
+        const res = await fetch(`${API_BASE}/analysis/track_map`);
+        const data = await res.json();
+
+        if (!data.track_data) return;
+
+        const trackData = data.track_data;
+
+        // Trace 1: The Track
+        const trackTrace = {
+            x: trackData.track_x,
+            y: trackData.track_y,
+            mode: 'lines',
+            name: 'Track',
+            line: { color: 'white', width: 4 },
+            hoverinfo: 'none'
+        };
+
+        // Trace 2: Connectors (Line segments)
+        // Plotly optimizations: separate by null or use individual lines (slow).
+        // Better: use shapes? Or single trace with nulls.
+        const connX = [];
+        const connY = [];
+        trackData.connectors.forEach(conn => {
+            connX.push(conn.x[0], conn.x[1], null);
+            connY.push(conn.y[0], conn.y[1], null);
+        });
+
+        const connectorTrace = {
+            x: connX,
+            y: connY,
+            mode: 'lines',
+            name: 'Connectors',
+            line: { color: 'grey', width: 1 },
+            hoverinfo: 'none',
+            showlegend: false
+        };
+
+        // Trace 3: Corners (Bubbles with text)
+        const cornerTrace = {
+            x: trackData.corners.map(c => c.x),
+            y: trackData.corners.map(c => c.y),
+            mode: 'markers+text',
+            text: trackData.corners.map(c => c.label),
+            textfont: { color: 'white', size: 10 },
+            marker: {
+                color: '#333',
+                size: 25,
+                line: { color: 'grey', width: 1 }
+            },
+            name: 'Corners',
+            hoverinfo: 'none',
+            showlegend: false
+        };
+
+        const layout = {
+            ...LAYOUT_BASE,
+            title: 'Track Map',
+            xaxis: {
+                showgrid: false,
+                zeroline: false,
+                visible: false,
+                scaleanchor: "y",
+                scaleratio: 1
+            },
+            yaxis: {
+                showgrid: false,
+                zeroline: false,
+                visible: false
+            },
+            dragmode: 'pan', // Default to pan
+            height: 600, // Taller
+            margin: { t: 50, b: 0, l: 0, r: 0 }
+        };
+
+        Plotly.newPlot('trackMapImage', [trackTrace, connectorTrace, cornerTrace], layout, {
+            scrollZoom: true,
+            displayModeBar: true,
+            modeBarButtonsToRemove: ['lasso2d', 'select2d']
+        });
+
+    } catch (e) {
+        console.error("Failed to load track map", e);
     }
 }
 

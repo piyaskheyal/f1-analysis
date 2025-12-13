@@ -303,5 +303,78 @@ class FastF1Service:
         img_str = base64.b64encode(buf.read()).decode('utf-8')
         return img_str
 
+    def get_track_map_with_corners(self):
+        if not self.current_session:
+             raise ValueError("Session not loaded")
+
+        # Based on user provided sample code for Track Map with numbered corners
+
+        try:
+            lap = self.current_session.laps.pick_fastest()
+            pos = lap.get_pos_data()
+            circuit_info = self.current_session.get_circuit_info()
+        except Exception as e:
+            # If no laps or circuit info issues
+            print(f"Error getting track data: {e}")
+            return None
+
+        # Helper function for rotation
+        def rotate(xy, *, angle):
+            rot_mat = np.array([[np.cos(angle), np.sin(angle)],
+                                [-np.sin(angle), np.cos(angle)]])
+            return np.matmul(xy, rot_mat)
+
+        # Get track coordinates
+        track = pos.loc[:, ('X', 'Y')].to_numpy()
+
+        # Convert rotation angle
+        track_angle = circuit_info.rotation / 180 * np.pi
+
+        # Rotate track
+        rotated_track = rotate(track, angle=track_angle)
+
+        # Prepare Data Structure
+        track_data = {
+            "track_x": rotated_track[:, 0].tolist(),
+            "track_y": rotated_track[:, 1].tolist(),
+            "corners": [],
+            "connectors": []
+        }
+
+        # Corner markers
+        offset_vector = [500, 0] # Arbitrary offset
+
+        # Iterate over corners
+        if circuit_info is not None and circuit_info.corners is not None:
+             for _, corner in circuit_info.corners.iterrows():
+                txt = f"{corner['Number']}{corner['Letter']}"
+                offset_angle = corner['Angle'] / 180 * np.pi
+
+                # Rotate offset vector
+                offset_x, offset_y = rotate(offset_vector, angle=offset_angle)
+
+                # Add offset to position
+                text_x = corner['X'] + offset_x
+                text_y = corner['Y'] + offset_y
+
+                # Rotate text position
+                text_x, text_y = rotate([text_x, text_y], angle=track_angle)
+
+                # Rotate center of corner
+                track_x, track_y = rotate([corner['X'], corner['Y']], angle=track_angle)
+                
+                track_data["corners"].append({
+                    "x": text_x,
+                    "y": text_y,
+                    "label": txt
+                })
+                
+                track_data["connectors"].append({
+                    "x": [track_x, text_x],
+                    "y": [track_y, text_y]
+                })
+
+        return track_data
+
 # Singleton instance
 service = FastF1Service()

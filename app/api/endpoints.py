@@ -102,3 +102,13 @@ def get_laptimes_distribution():
     except Exception as e:
         print(e)
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/analysis/track_map")
+def get_track_map():
+    try:
+        return {"track_data": service.get_track_map_with_corners()}
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Session not loaded")
+    except Exception as e:
+        print(e)
+        raise HTTPException(status_code=500, detail=str(e))

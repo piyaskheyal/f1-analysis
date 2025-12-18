@@ -12,6 +12,8 @@ import base64
 # Enable Matplotlib patches for plotting timedelta values and load
 # FastF1's dark color scheme
 fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
+from fastf1.core import Laps
+from timple.timedelta import strftimedelta
 
 # Setup cache
 CACHE_DIR = os.path.join(os.getcwd(), 'cache')
@@ -375,6 +377,91 @@ class FastF1Service:
                 })
 
         return track_data
+
+    def get_qualifying_gap_chart(self, driver_ids: List[str] = None):
+        if not self.current_session:
+             raise ValueError("Session not loaded")
+
+        # Logic based on user snippet
+        session = self.current_session
+        try:
+            drivers = pd.unique(session.laps['Driver'])
+            
+            # Filter drivers if requested
+            if driver_ids:
+                drivers = [d for d in drivers if d in driver_ids]
+
+            list_fastest_laps = list()
+            for drv in drivers:
+                try:
+                    drvs_fastest_lap = session.laps.pick_drivers(drv).pick_fastest()
+                    # Check if empty (e.g. no time set)
+                    if pd.notna(drvs_fastest_lap['LapTime']):
+                        list_fastest_laps.append(drvs_fastest_lap)
+                except Exception:
+                    continue
+            
+            if not list_fastest_laps:
+                 return None
+
+            fastest_laps = Laps(list_fastest_laps) \
+                .sort_values(by='LapTime') \
+                .reset_index(drop=True)
+
+            pole_lap = fastest_laps.pick_fastest()
+            fastest_laps['LapTimeDelta'] = fastest_laps['LapTime'] - pole_lap['LapTime']
+
+            team_colors = list()
+            for index, lap in fastest_laps.iterlaps():
+                color = fastf1.plotting.get_team_color(lap['Team'], session=session)
+                team_colors.append(color)
+
+            fig, ax = plt.subplots(figsize=(10, len(drivers) * 0.5 + 2)) # Dynamic height
+            ax.barh(fastest_laps.index, fastest_laps['LapTimeDelta'],
+                    color=team_colors, edgecolor='grey')
+            ax.set_yticks(fastest_laps.index)
+            ax.set_yticklabels(fastest_laps['Driver'])
+
+            # show fastest at the top
+            ax.invert_yaxis()
+
+            # draw vertical lines behind the bars
+            ax.set_axisbelow(True)
+            ax.xaxis.grid(True, which='major', linestyle='--', color='gray', zorder=-1000) # changed color to gray for visibility on dark if needed
+
+            lap_time_string = strftimedelta(pole_lap['LapTime'], '%m:%s.%ms')
+            
+            event_year = session.event.year if hasattr(session.event, 'year') else self.year
+            event_name = session.event['EventName'] if 'EventName' in session.event else "Event"
+
+            plt.suptitle(f"{event_name} {event_year} Qualifying\n"
+                         f"Fastest Lap: {lap_time_string} ({pole_lap['Driver']})")
+            
+             # Style adjustments for dark theme (since app seems dark)
+            ax.set_facecolor('none')
+            fig.patch.set_facecolor('none')
+            ax.tick_params(colors='white')
+            ax.xaxis.label.set_color('white')
+            ax.yaxis.label.set_color('white')
+            for spine in ax.spines.values():
+                spine.set_edgecolor('white')
+            plt.suptitle(f"{event_name} {event_year} Qualifying\n"
+                         f"Fastest Lap: {lap_time_string} ({pole_lap['Driver']})", color='white')
+
+            plt.tight_layout()
+
+            # Save to buffer
+            buf = io.BytesIO()
+            plt.savefig(buf, format='png', transparent=True)
+            buf.seek(0)
+            plt.close(fig)
+
+            img_str = base64.b64encode(buf.read()).decode('utf-8')
+            return img_str
+            
+        except Exception as e:
+            print(f"Error generating qualifying gap chart: {e}")
+            return None
 
 # Singleton instance
 service = FastF1Service()

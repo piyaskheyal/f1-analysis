@@ -112,3 +112,13 @@ def get_track_map():
     except Exception as e:
         print(e)
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/analysis/qualifying_gap_chart")
+def get_qualifying_gap_chart(driver_ids: Optional[List[str]] = Query(None)):
+    try:
+        return {"image": service.get_qualifying_gap_chart(driver_ids)}
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Session not loaded")
+    except Exception as e:
+        print(e)
+        raise HTTPException(status_code=500, detail=str(e))

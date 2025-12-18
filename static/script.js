@@ -19,6 +19,7 @@ const els = {
     loader: document.getElementById('loadingIndicator'),
     qualifyingCard: document.getElementById('qualifyingResultsCard'),
     qualifyingTable: document.getElementById('qualifyingResultsTable'),
+    qualifyingGapChartImage: document.getElementById('qualifyingGapChartImage'),
     lapDistCard: document.getElementById('lapDistributionCard'),
     lapDistImage: document.getElementById('lapTimeDistImage'),
     positionChartCard: document.getElementById('positionChangesCard'),
@@ -96,6 +97,28 @@ els.loadBtn.addEventListener('click', async () => {
         els.driverList.classList.remove('hidden');
         els.title.innerText = `${year} ${els.eventSelect.options[els.eventSelect.selectedIndex].text} - ${session}`;
 
+        // Auto-show Qualifying Overview
+        if (session.includes('Qualifying') && !session.includes('Sprint')) {
+            els.chartsGrid.classList.remove('hidden');
+            els.qualifyingCard.classList.remove('hidden');
+
+            // Hide others to focus on Quali first (cleaner UX)
+            els.positionChartCard.classList.add('hidden');
+            els.lapDistCard.classList.add('hidden');
+
+            // Render Quali Stuff
+            await Promise.all([
+                updateQualifyingResults(),
+                updateQualifyingGapChart()
+            ]);
+            window.dispatchEvent(new Event('resize'));
+        } else {
+            // Reset grid visibility for non-quali until Update is clicked?
+            // Or leave it valid if re-loading?
+            // Better to hide charts until Update clicked for clean state
+            els.chartsGrid.classList.add('hidden');
+        }
+
     } catch (e) {
         alert("Error loading session: " + e.message);
     } finally {
@@ -142,6 +165,7 @@ els.updateBtn.addEventListener('click', async () => {
 
         if (isQuali) {
             promises.push(updateQualifyingResults());
+            promises.push(updateQualifyingGapChart());
         }
 
         await Promise.all(promises);
@@ -417,6 +441,17 @@ async function updateQualifyingResults() {
 
     html += `</tbody></table>`;
     els.qualifyingTable.innerHTML = html;
+}
+
+async function updateQualifyingGapChart() {
+    const res = await fetch(`${API_BASE}/analysis/qualifying_gap_chart${getDriverQuery()}`);
+    const data = await res.json();
+
+    if (data.image) {
+        els.qualifyingGapChartImage.innerHTML = `<img src="data:image/png;base64,${data.image}" style="max-width: 100%; border-radius: 8px;" />`;
+    } else {
+        els.qualifyingGapChartImage.innerHTML = '';
+    }
 }
 
 async function updateLapTimeDistributionImage() {
